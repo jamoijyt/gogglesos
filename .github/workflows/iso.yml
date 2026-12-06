@@ -13,6 +13,10 @@
 # The .sha256 file is for the joined ISO.
 name: Goggles OS ISOs
 
+defaults:
+  run:
+    shell: bash                    # with pipefail
+
 on:
   push:
     tags: ['v*']
@@ -84,9 +88,16 @@ jobs:
       run: |
         sudo env CACHE_DIR="$BUILD_BASE/cache" OUTPUT_DIR="$BUILD_BASE/output" WORK_DIR="$BUILD_BASE/work" \
           GPU_VARIANT=${{ matrix.gpu }} NVIDIA_BRANCH=${{ matrix.branch }} SQUASH_CPUS=$(nproc) SQUASH_MEM=2G TERM=dumb \
-          ./build.sh
+          ./build.sh 2>&1 | tee build.log
         sudo rm -rf "$BUILD_BASE/work" "$BUILD_BASE/cache"
         ls -l "$BUILD_BASE/output"
+
+    - name: Show why the build failed
+      if: failure()
+      run: |
+        # The end of the log as an annotation, readable from the API without the log itself
+        tail -n 80 build.log | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-300 > tail.txt || true
+        echo "::error title=build.sh (${{ matrix.edition }})::$(sed -e 's/%/%25/g' tail.txt | sed -e ':a;N;$!ba;s/\n/%0A/g')"
 
     - name: Split into parts under 2 GiB
       run: |
