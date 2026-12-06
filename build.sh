@@ -184,7 +184,7 @@ log "Compressing filesystem ($COMP, block $BS) - this takes a while"
 rm -f "$SQUASH_OUT"
 # Limit threads/buffers: on a 16 GB PC running WSL, the default can exhaust memory
 mksquashfs "$ROOTFS" "$SQUASH_OUT" -noappend -comp "$COMP" -b "$BS" -wildcards \
-  -processors "${SQUASH_CPUS:-6}" -mem "${SQUASH_MEM:-1G}" \
+  -processors "${SQUASH_CPUS:-6}" -mem "${SQUASH_MEM:-1G}" $([ -t 1 ] || echo -no-progress) \
   -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/cache/apt/archives/*.deb'
 
 # ---------------------------------------------------------------- boot files

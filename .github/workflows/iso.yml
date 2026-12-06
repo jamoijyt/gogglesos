@@ -77,7 +77,8 @@ jobs:
         df -h / /mnt
         sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache \
           /usr/local/share/boost /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell \
-          /usr/local/lib/node_modules /opt/microsoft /opt/google
+          /usr/local/lib/node_modules /opt/microsoft /opt/google /opt/az /usr/lib/jvm \
+          /usr/lib/google-cloud-sdk /usr/share/miniconda /usr/local/julia* /opt/pipx /usr/local/aws* || true
         sudo docker system prune -af >/dev/null 2>&1 || true
         sudo swapoff -a || true
         sudo rm -f /swapfile /mnt/swapfile
@@ -107,7 +108,7 @@ jobs:
       if: failure()
       run: |
         # The end of the log as an annotation, readable from the API without the log itself
-        tail -n 80 build.log | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-300 > tail.txt || true
+        { tr '\r' '\n' < build.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | tail -n 70 | cut -c1-300; df -h / /mnt; free -m; } > tail.txt 2>&1 || true
         echo "::error title=build.sh (${{ matrix.edition }})::$(sed -e 's/%/%25/g' tail.txt | sed -e ':a;N;$!ba;s/\n/%0A/g')"
 
     - name: Split into parts under 2 GiB
