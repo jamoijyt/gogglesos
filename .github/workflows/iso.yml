@@ -21,6 +21,7 @@ defaults:
 on:
   push:
     tags: ['v*']
+    branches: ['claude/loving-volta-t58e7w']      # TEMPORARY: test build before the first release
   workflow_dispatch:
     inputs:
       version:
