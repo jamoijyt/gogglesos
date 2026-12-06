@@ -1,0 +1,131 @@
+# Goggles OS ISOs: builds the NVIDIA, NVIDIA RTX 50 (580-open) and AMD/Intel editions with build.sh on GitHub's servers.
+#
+# A tag named v<version> (for example v0.1.0) builds all three and publishes them as a GitHub
+# release, which the website's Download page and Goggles Update's stable channel then use.
+# Running the workflow by hand (Actions > Goggles OS ISOs > Run workflow) builds them as
+# downloads on the run's page instead, without a release.
+#
+# GitHub doesn't take release files over 2 GiB, so each ISO is published in numbered parts
+# (gogglesos-26.04-nvidia-amd64.iso.001, .002, ...) that join back into the ISO:
+#   Windows:  7-Zip > right-click the .001 > Split / Combine files, or
+#             cmd /c copy /b gogglesos-26.04-nvidia-amd64.iso.001+gogglesos-26.04-nvidia-amd64.iso.002+... gogglesos-26.04-nvidia-amd64.iso
+#   Linux:    cat gogglesos-26.04-nvidia-amd64.iso.0* > gogglesos-26.04-nvidia-amd64.iso
+# The .sha256 file is for the joined ISO.
+name: Goggles OS ISOs
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  release:
+    name: Start the release
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v6
+    - name: Draft release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
+      run: |
+        # A draft until all three ISOs are on it, so nobody downloads half a release
+        gh release view "$TAG" >/dev/null 2>&1 || \
+          gh release create "$TAG" --draft --verify-tag --title "Goggles OS ${TAG#v}" \
+            --notes-file .github/release-notes.md
+
+  iso:
+    name: ISO (${{ matrix.edition }})
+    needs: release
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:                   # the three editions on the website's Download page
+        - { edition: nvidia, gpu: nvidia, branch: '580' }
+        - { edition: nvidia-open, gpu: nvidia, branch: 580-open }     # RTX 50 series
+        - { edition: amd, gpu: amd, branch: '580' }
+    runs-on: ubuntu-26.04          # the build host must be the same Ubuntu as the image
+    timeout-minutes: 340
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0             # the image records the commit it was built from
+
+    - name: Make room
+      run: |
+        df -h / /mnt
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache \
+          /usr/local/share/boost /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell \
+          /usr/local/lib/node_modules /opt/microsoft /opt/google
+        sudo docker system prune -af >/dev/null 2>&1 || true
+        sudo swapoff -a || true
+        sudo rm -f /swapfile /mnt/swapfile
+        # The build needs about 40 GB: use whichever disk has more room
+        root_free=$(df -B1G --output=avail / | tail -1 | tr -d ' ')
+        mnt_free=$(df -B1G --output=avail /mnt 2>/dev/null | tail -1 | tr -d ' ' || echo 0)
+        if [ "${mnt_free:-0}" -gt "$root_free" ]; then base=/mnt/gogglesos; else base=/var/tmp/gogglesos; fi
+        sudo mkdir -p "$base"
+        echo "BUILD_BASE=$base" >> "$GITHUB_ENV"
+        df -h / /mnt
+        free -g
+
+    - name: Build tools
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends xorriso squashfs-tools imagemagick webp wget
+
+    - name: Build the ISO
+      run: |
+        sudo env CACHE_DIR="$BUILD_BASE/cache" OUTPUT_DIR="$BUILD_BASE/output" WORK_DIR="$BUILD_BASE/work" \
+          GPU_VARIANT=${{ matrix.gpu }} NVIDIA_BRANCH=${{ matrix.branch }} SQUASH_CPUS=$(nproc) SQUASH_MEM=2G TERM=dumb \
+          ./build.sh
+        sudo rm -rf "$BUILD_BASE/work" "$BUILD_BASE/cache"
+        ls -l "$BUILD_BASE/output"
+
+    - name: Split into parts under 2 GiB
+      run: |
+        mkdir out
+        iso=gogglesos-26.04-${{ matrix.edition }}-amd64.iso
+        sudo mv "$BUILD_BASE/output/$iso" "$BUILD_BASE/output/$iso.sha256" out/
+        sudo chown -R "$(id -u):$(id -g)" out
+        cd out
+        cat "$iso.sha256"
+        split -b 1900M --numeric-suffixes=1 -a 3 "$iso" "$iso."
+        cat "$iso".0* | sha256sum -c <(sed "s/  .*/  -/" "$iso.sha256")
+        rm "$iso"
+        ls -l
+
+    - name: Add to the release
+      if: github.ref_type == 'tag'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
+      run: gh release upload "$TAG" out/* --clobber
+
+    - name: Keep as a download on the run's page
+      if: github.ref_type != 'tag'
+      uses: actions/upload-artifact@v7
+      with:
+        name: gogglesos-${{ matrix.edition }}
+        path: out/*
+        compression-level: 0
+        retention-days: 7
+
+  publish:
+    name: Publish the release
+    if: github.ref_type == 'tag'
+    needs: iso
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+    - env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
+      run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

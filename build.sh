@@ -26,7 +26,9 @@ for t in xorriso unsquashfs mksquashfs convert; do command -v $t >/dev/null || d
 ISO_IN="$CACHE_DIR/$(basename "$BASE_ISO_URL")"
 ROOTFS="$WORK_DIR/rootfs"
 STAGE="$WORK_DIR/stage"
-ISO_OUT="$OUTPUT_DIR/${DISTRO_ID}-${DISTRO_VERSION}-${GPU_VARIANT}-amd64.iso"
+EDITION="$GPU_VARIANT"                    # nvidia, amd, or nvidia-open (NVIDIA_BRANCH=580-open)
+[ "$GPU_VARIANT" = nvidia ] && [ "${NVIDIA_BRANCH%-open}" != "$NVIDIA_BRANCH" ] && EDITION=nvidia-open
+ISO_OUT="$OUTPUT_DIR/${DISTRO_ID}-${DISTRO_VERSION}-${EDITION}-amd64.iso"
 SQUASH_OUT="$OUTPUT_DIR/work/filesystem.squashfs"
 mkdir -p "$CACHE_DIR" "$OUTPUT_DIR/work" "$WORK_DIR"
 
@@ -198,7 +200,7 @@ brand_grub() {
 brand_grub "$STAGE/grub.cfg.orig" "$STAGE/grub.cfg"
 brand_grub "$STAGE/loopback.cfg.orig" "$STAGE/loopback.cfg"
 printf '%s %s LTS "Resolute Raccoon" - PCVR Edition (%s) amd64 (%s)\n' \
-  "$DISTRO_NAME" "$DISTRO_VERSION" "$GPU_VARIANT" "$(date +%Y%m%d)" > "$STAGE/info"
+  "$DISTRO_NAME" "$DISTRO_VERSION" "$EDITION" "$(date +%Y%m%d)" > "$STAGE/info"
 
 # md5sum.txt: keep entries for unchanged files, recompute changed ones
 declare -A NEWFILES=(

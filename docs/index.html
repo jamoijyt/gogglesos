@@ -238,6 +238,9 @@
   .ed-panel h2 { margin: 0 0 6px; font-size: clamp(1.35rem, 2.6vw, 1.8rem); }
   .ed-panel .iso { display: inline-flex; align-items: center; gap: 8px; font: 500 .86rem var(--font-mono); color: var(--muted); margin: 4px 0 14px; word-break: break-all; }
   .ed-side { border-left: 1px solid var(--line-soft); padding-left: 26px; display: grid; gap: 14px; align-content: start; }
+  .dl-parts .btn { margin: 0 6px 6px 0; }
+  .dl-parts .btn.primary .muted { color: inherit; opacity: .7; }
+  .dl-parts .code pre { white-space: pre-wrap; word-break: break-all; font-size: .8rem; }
   .dl-box { padding: 18px; border-radius: 14px; background: rgba(0,0,0,.28); border: 1px dashed rgba(232,197,71,.45); text-align: center; }
   .dl-box .big { display: block; font: 700 1.35rem var(--font-head); color: var(--warn); margin-bottom: 4px; }
   .dl-box p { color: var(--muted); font-size: .92rem; margin: 0 0 12px; }
@@ -498,7 +501,7 @@
   <section data-tab="download">
     <p class="eyebrow">Download</p>
     <h1>Get Goggles OS</h1>
-    <p class="lead">Goggles OS comes in three editions. They're the same system with different graphics drivers, so pick the one that matches your GPU. The first public ISOs are <b>coming soon</b>; until then you can <a href="#build">build any edition yourself</a>.</p>
+    <p class="lead">Goggles OS comes in three editions. They're the same system with different graphics drivers, so pick the one that matches your GPU. You can also <a href="#build">build any edition yourself</a>.</p>
 
     <div class="editions" id="editions" role="group" aria-label="Editions"></div>
     <div class="glass ed-panel" id="ed-panel" aria-live="polite"></div>
@@ -800,7 +803,7 @@ sudo apt install xorriso squashfs-tools imagemagick webp</pre></div>
     if (build.gpu === "amd") env.push("GPU_VARIANT=amd");
     if (build.gpu === "open") env.push("NVIDIA_BRANCH=580-open");
     $("#b-cmd").textContent = ["sudo", ...env, "./build.sh"].join(" ");
-    const iso = `gogglesos-26.04-${build.gpu === "amd" ? "amd" : "nvidia"}-amd64.iso`;
+    const iso = `gogglesos-26.04-${{ amd: "amd", open: "nvidia-open" }[build.gpu] || "nvidia"}-amd64.iso`;
     const gpu = { nvidia: "Includes the NVIDIA 580 driver (GTX 900 to RTX 40) and Mesa. Works on AMD and Intel too.",
       open: "Uses NVIDIA's open kernel modules for RTX 50-series. This build does not support GTX 10-series cards.",
       amd: "Mesa only, for a smaller ISO." }[build.gpu];
@@ -825,7 +828,7 @@ sudo apt install xorriso squashfs-tools imagemagick webp</pre></div>
       includes: ["NVIDIA 580 driver (GTX 900 to RTX 40, including the GTX 1080)", "Mesa and Vulkan for AMD and Intel", "32-bit graphics libraries for Steam and Proton", "Kernel mode-setting set up for VR and Wayland"],
       spec: [["Driver", "NVIDIA 580 + Mesa"], ["Secure Boot", "Yes, signed modules"], ["Build setting", "default"], ["Size", "Larger than AMD"]],
       icon: '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10h8M8 14h5"/>' },
-    { id: "open", name: "NVIDIA RTX 50", iso: "gogglesos-26.04-nvidia-amd64.iso",
+    { id: "open", name: "NVIDIA RTX 50", iso: "gogglesos-26.04-nvidia-open-amd64.iso",
       forWho: "GeForce RTX 50 series",
       tags: ["RTX 5090", "RTX 5080", "RTX 5070", "RTX 5060"],
       blurb: "For the newest NVIDIA cards, which need NVIDIA's open kernel modules. It's built from the 580-open branch and does not support GTX 10-series cards. It also works on RTX 20, 30 and 40.",
@@ -854,19 +857,45 @@ sudo apt install xorriso squashfs-tools imagemagick webp</pre></div>
     tilt(b);
     edBox.appendChild(b);
   });
+  // An edition's files in the latest release: the whole ISO, or numbered parts (GitHub takes
+  // files up to 2 GB, so the release workflow splits each ISO into .001, .002, ...), and its .sha256
+  function editionFiles(e) {
+    const assets = (releaseData && releaseData.assets) || [];
+    const whole = assets.find(a => a.name === e.iso);
+    const parts = assets.filter(a => a.name.startsWith(e.iso + ".") && /\.\d{3}$/.test(a.name))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const sha = assets.find(a => a.name === e.iso + ".sha256");
+    return { whole, parts, sha, ready: !!whole || parts.length > 0 };
+  }
+  function markEditions() {
+    EDITIONS.forEach(e => {
+      const r = $(`.edition[data-id="${e.id}"] .ribbon`, edBox);
+      if (r && !e.recommended) r.hidden = !!releaseData && editionFiles(e).ready;
+    });
+  }
+  markEditions();
   function showEdition(id, updateHash) {
     editionId = id;
     const e = EDITIONS.find(x => x.id === id);
     $$(".edition", edBox).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === id)));
     $("#dl-iso-name").textContent = e.iso;
     // A matching ISO in the latest GitHub release turns "coming soon" into a real download
-    const asset = releaseData && (releaseData.assets || []).find(a => a.name === e.iso);
-    const dl = asset
-      ? `<a class="btn primary" href="${esc(asset.browser_download_url)}">Download ${esc(e.name)} ISO</a>
-         <p class="muted" style="margin:10px 0 0">${size(asset.size)} · ${esc(releaseData.tag_name)}</p>`
+    const f = editionFiles(e);
+    const shaLink = f.sha ? ` · <a href="${esc(f.sha.browser_download_url)}">SHA-256</a>` : "";
+    const total = (f.whole ? [f.whole] : f.parts).reduce((n, a) => n + a.size, 0);
+    const dl = f.whole
+      ? `<a class="btn primary" href="${esc(f.whole.browser_download_url)}">Download ${esc(e.name)} ISO</a>
+         <p class="muted" style="margin:10px 0 0">${size(total)} · ${esc(releaseData.tag_name)}${shaLink}</p>`
+      : f.parts.length
+      ? `<div class="dl-parts"><p style="margin:0 0 10px"><b>${f.parts.length} parts</b> · ${size(total)} · ${esc(releaseData.tag_name)}${shaLink}</p>
+           ${f.parts.map((a, i) => `<a class="btn ${i ? "" : "primary"} small" href="${esc(a.browser_download_url)}">Part ${i + 1} <span class="muted">${size(a.size)}</span></a>`).join("")}
+           <p class="muted" style="margin:12px 0 6px">GitHub takes files up to 2 GB, so the ISO comes in parts. Download all of them into one folder, then join them: in 7-Zip, right-click the <code>.001</code> file &gt; <b>Combine files</b>, or in PowerShell:</p>
+           <div class="code"><pre>cmd /c copy /b ${esc(f.parts.map(a => a.name).join("+"))} ${esc(e.iso)}</pre></div>
+           <p class="muted" style="margin:6px 0 0">On Linux: <code>cat ${esc(e.iso)}.0* &gt; ${esc(e.iso)}</code></p></div>`
       : `<div class="dl-box"><span class="big">Coming soon</span>
            <p>The ${esc(e.name)} ISO hasn't been published yet.</p>
            <a class="btn primary" aria-disabled="true" role="button" tabindex="-1" onclick="return false">Download ISO</a></div>`;
+    markEditions();
     edPanel.innerHTML = `<div>
         <p class="eyebrow">${esc(e.name)} edition${e.recommended ? " · recommended" : ""}</p>
         <h2>Goggles OS 26.04 for ${esc(e.forWho)}</h2>
@@ -880,9 +909,10 @@ sudo apt install xorriso squashfs-tools imagemagick webp</pre></div>
         <ul class="spec">${e.spec.map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(v)}</span></li>`).join("")}</ul>
         <div class="actions" style="margin:0">
           <a class="btn small" href="#build/${e.id}">Build this edition yourself</a>
-          <a class="btn small" href="https://github.com/${REPO}" rel="noopener">Watch the repo for the release</a>
+          ${f.ready ? "" : `<a class="btn small" href="https://github.com/${REPO}" rel="noopener">Watch the repo for the release</a>`}
         </div>
       </div>`;
+    addCopy(edPanel);
     if (updateHash) history.replaceState(null, "", "#download/" + id);
   }
   showEdition("nvidia", false);
@@ -1168,7 +1198,7 @@ sudo apt install xorriso squashfs-tools imagemagick webp</pre></div>
 
   function renderRelease(box, rel) {
     const assets = rel.assets || [];
-    const parts = assets.filter(a => /\.iso\.part\d+$|\.iso\.\d{3}$/i.test(a.name));
+    const parts = assets.filter(a => /\.iso\.\d{3}$/i.test(a.name));
     // Release notes may carry an external download link (the ISO is larger than GitHub's 2 GB file limit):
     // a line like "Download: https://..." in the release description.
     const ext = (rel.body || "").match(/^\s*download\s*:\s*(https:\/\/\S+)/im);
@@ -1188,11 +1218,8 @@ sudo apt install xorriso squashfs-tools imagemagick webp</pre></div>
       html += `<p class="muted" style="margin-top:12px">This release has no files attached yet. See the <a href="${esc(rel.html_url)}">release notes</a>.</p>`;
     }
     if (parts.length) {
-      const base = parts[0].name.replace(/\.(part\d+|\d{3})$/i, "");
-      html += `<p class="note info" style="margin-top:16px">The ISO is split into ${parts.length} parts because of GitHub's 2 GB file limit.
-        Download all parts into one folder, then join them in PowerShell:</p>
-        <div class="code"><pre>cmd /c copy /b ${esc(parts.map(p => p.name).sort().join("+"))} ${esc(base)}</pre></div>
-        <p class="muted">On Linux: <code>cat ${esc(base)}.part* &gt; ${esc(base)}</code></p>`;
+      html += `<p class="note info" style="margin-top:16px">Each ISO is split into numbered parts because of GitHub's 2 GB file limit.
+        Pick your edition above for its parts and how to join them.</p>`;
     }
     html += `<p class="muted" style="margin-top:14px">Older versions: <a href="https://github.com/${REPO}/releases">all releases</a>.</p>`;
     box.innerHTML = html;

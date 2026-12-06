@@ -22,9 +22,10 @@ BASE_ISO_SHA256="831e4d4bb85098339ba43d3502cd6619b27e76daf37246a084cd68a6413090b
 
 # Where big files go. CACHE/OUTPUT can live on another Windows drive (/mnt/d/...);
 # ROOTFS must be on a Linux filesystem (inside WSL) because it is chrooted into.
-CACHE_DIR="/mnt/d/GogglesOS/cache"
-OUTPUT_DIR="/mnt/d/GogglesOS/output"
-WORK_DIR="/var/lib/gogglesos-build"
+# All three can be set from the environment (the GitHub build does).
+CACHE_DIR="${CACHE_DIR:-/mnt/d/GogglesOS/cache}"
+OUTPUT_DIR="${OUTPUT_DIR:-/mnt/d/GogglesOS/output}"
+WORK_DIR="${WORK_DIR:-/var/lib/gogglesos-build}"
 
 # GPU variant:
 #   nvidia : Mesa (AMD/Intel) + NVIDIA proprietary driver. Works on AMD too.
