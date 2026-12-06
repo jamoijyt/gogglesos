@@ -1,9 +1,10 @@
 # Goggles OS ISOs: builds the NVIDIA, NVIDIA RTX 50 (580-open) and AMD/Intel editions with build.sh on GitHub's servers.
 #
-# A tag named v<version> (for example v0.1.0) builds all three and publishes them as a GitHub
-# release, which the website's Download page and Goggles Update's stable channel then use.
-# Running the workflow by hand (Actions > Goggles OS ISOs > Run workflow) builds them as
-# downloads on the run's page instead, without a release.
+# To publish a release: Actions > Goggles OS ISOs > Run workflow, type a version (0.1.0) and
+# run it on main. It builds all three, then publishes them as the GitHub release v<version>
+# (the tag is made on the commit it built), which the website's Download page and Goggles
+# Update's stable channel then use. Pushing a tag named v<version> does the same.
+# Run without a version, it only builds them, as downloads on the run's page.
 #
 # GitHub doesn't take release files over 2 GiB, so each ISO is published in numbered parts
 # (gogglesos-26.04-nvidia-amd64.iso.001, .002, ...) that join back into the ISO:
@@ -21,11 +22,19 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version, like 0.1.0 (empty: build only, no release)'
+        required: false
+        default: ''
+
+env:
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || (inputs.version != '' && format('v{0}', inputs.version) || '') }}
 
 jobs:
   release:
     name: Start the release
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || inputs.version != ''
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -34,11 +43,12 @@ jobs:
     - name: Draft release
       env:
         GH_TOKEN: ${{ github.token }}
-        TAG: ${{ github.ref_name }}
       run: |
-        # A draft until all three ISOs are on it, so nobody downloads half a release
+        case "$TAG" in v[0-9]*) ;; *) echo "::error::The version should look like 0.1.0 (got $TAG)"; exit 1;; esac
+        # A draft until all three ISOs are on it, so nobody downloads half a release. A draft's
+        # tag is only made when it is published, on the commit built here.
         gh release view "$TAG" >/dev/null 2>&1 || \
-          gh release create "$TAG" --draft --verify-tag --title "Goggles OS ${TAG#v}" \
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Goggles OS ${TAG#v}" \
             --notes-file .github/release-notes.md
 
   iso:
@@ -113,14 +123,13 @@ jobs:
         ls -l
 
     - name: Add to the release
-      if: github.ref_type == 'tag'
+      if: env.TAG != ''
       env:
         GH_TOKEN: ${{ github.token }}
-        TAG: ${{ github.ref_name }}
       run: gh release upload "$TAG" out/* --clobber
 
     - name: Keep as a download on the run's page
-      if: github.ref_type != 'tag'
+      if: env.TAG == ''
       uses: actions/upload-artifact@v7
       with:
         name: gogglesos-${{ matrix.edition }}
@@ -130,7 +139,7 @@ jobs:
 
   publish:
     name: Publish the release
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || inputs.version != ''
     needs: iso
     runs-on: ubuntu-24.04
     permissions:
@@ -138,5 +147,4 @@ jobs:
     steps:
     - env:
         GH_TOKEN: ${{ github.token }}
-        TAG: ${{ github.ref_name }}
       run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

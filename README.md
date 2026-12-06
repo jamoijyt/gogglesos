@@ -82,8 +82,8 @@ Faster rebuilds:
   (use after a build fails partway through customizing).
 - `sudo REUSE_ROOTFS=1 ./build.sh` only repacks the existing system into a new ISO.
 
-Releases are built on GitHub: pushing a tag named `v<version>` runs `.github/workflows/iso.yml`,
-which builds all three editions and publishes them as a GitHub release (each ISO in numbered parts
+Releases are built on GitHub: **Actions > Goggles OS ISOs > Run workflow** with a version (or
+pushing a tag named `v<version>`) runs `.github/workflows/iso.yml`, which builds all three editions and publishes them as a GitHub release (each ISO in numbered parts
 under GitHub's 2 GB file limit; the release notes and the website say how to join them).
 
 On a 16 GB PC, close other apps before the compression step, and run `wsl --shutdown`
