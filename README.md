@@ -73,7 +73,7 @@ sudo ./build.sh
 sudo GPU_VARIANT=amd ./build.sh
 ```
 
-The finished ISO is written to `D:\GogglesOS\output\gogglesos-26.04-<variant>-amd64.iso`.
+The finished ISO is written to `D:\GogglesOS\output\gogglesos-26.04-<edition>-amd64.iso` (`nvidia`, `nvidia-open` or `amd`).
 Flash it to a USB stick with Rufus (DD mode) or balenaEtcher.
 
 Faster rebuilds:
@@ -81,6 +81,10 @@ Faster rebuilds:
 - `sudo RESUME=1 ./build.sh` re-runs the customization on the already unpacked system
   (use after a build fails partway through customizing).
 - `sudo REUSE_ROOTFS=1 ./build.sh` only repacks the existing system into a new ISO.
+
+Releases are built on GitHub: **Actions > Goggles OS ISOs > Run workflow** with a version (or
+pushing a tag named `v<version>`) runs `.github/workflows/iso.yml`, which builds all three editions and publishes them as a GitHub release (each ISO in numbered parts
+under GitHub's 2 GB file limit; the release notes and the website say how to join them).
 
 On a 16 GB PC, close other apps before the compression step, and run `wsl --shutdown`
 after a build to give WSL's memory back to Windows.
