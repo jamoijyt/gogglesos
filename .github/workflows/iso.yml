@@ -21,7 +21,6 @@ defaults:
 on:
   push:
     tags: ['v*']
-    branches: ['claude/loving-volta-t58e7w']      # TEMPORARY: test build before the first release
   workflow_dispatch:
     inputs:
       version:
@@ -65,6 +64,9 @@ jobs:
         - { edition: amd, gpu: amd, branch: '580' }
     runs-on: ubuntu-26.04          # the build host must be the same Ubuntu as the image
     timeout-minutes: 340
+    # The RTX 50 edition hasn't built on GitHub yet: if it fails, the release goes out with the
+    # other two (its card on the website stays "Coming soon") and the error is on this job
+    continue-on-error: ${{ matrix.edition == 'nvidia-open' }}
     permissions:
       contents: write
     steps:

@@ -4,6 +4,8 @@ Goggles OS 26.04, built from this release's source by GitHub Actions. Pick the e
 |---|---|---|
 | **NVIDIA** (recommended) | GeForce GTX 900 series up to RTX 40 series; also works on AMD and Intel | `gogglesos-26.04-nvidia-amd64.iso.001`, `.002`, … |
 | **NVIDIA RTX 50** | GeForce RTX 50 series (NVIDIA's open modules; not for GTX 10 or 900 series) | `gogglesos-26.04-nvidia-open-amd64.iso.001`, `.002`, … |
+
+If the NVIDIA RTX 50 files aren't listed below, that edition didn't make it into this release; it follows in a later one.
 | **AMD / Intel** | Radeon and Intel graphics (Mesa only, smaller) | `gogglesos-26.04-amd-amd64.iso.001`, `.002`, … |
 
 ### Joining the parts
